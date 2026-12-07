@@ -244,21 +244,18 @@ bool TheCEOAudioProcessor::startRecording() {
   const auto stamp = juce::Time::getCurrentTime().formatted("%Y%m%d_%H%M%S");
   auto targetFile = folder.getNonexistentChildFile("TheCEO_Master_" + stamp, ".wav");
 
-  std::unique_ptr<juce::OutputStream> outStream = targetFile.createOutputStream();
-  if (outStream == nullptr) return false;
+  auto stream = std::make_unique<juce::FileOutputStream>(targetFile);
+  if (!stream->openedOk()) return false;
 
   juce::WavAudioFormat wavFormat;
   const double sr = currentSampleRate > 1000.0 ? currentSampleRate : 44100.0;
-  const auto writerOpts = juce::AudioFormatWriterOptions{}
-    .withSampleRate(sr)
-    .withNumChannels(2)
-    .withBitsPerSample(24);
-  auto newWriter = wavFormat.createWriterFor(outStream, writerOpts);
-  if (newWriter == nullptr) return false;
+  auto* rawWriter = wavFormat.createWriterFor(stream.get(), sr, 2, 24, {}, 0);
+  if (rawWriter == nullptr) return false;
+  stream.release();
 
   {
     const juce::ScopedLock sl(writerLock);
-    activeWriter = std::move(newWriter);
+    activeWriter.reset(rawWriter);
     lastRecordedPath = targetFile.getFullPathName();
   }
 
@@ -267,7 +264,7 @@ bool TheCEOAudioProcessor::startRecording() {
   isRecording.store(true, std::memory_order_release);
 
   if (!isThreadRunning()) {
-    startThread(juce::Thread::Priority::normal);
+    startThread();
   }
   return true;
 }
