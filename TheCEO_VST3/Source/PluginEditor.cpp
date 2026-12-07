@@ -215,8 +215,52 @@ TheCEOAudioProcessorEditor::TheCEOAudioProcessorEditor(TheCEOAudioProcessor& p)
 {
   addAndMakeVisible(webView);
   webView.goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
-  setSize(1420, 680);
+
+  int initW = 1600;
+  int initH = 960;
+  if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
+    const auto area = display->userArea;
+    initW = juce::jmax(1120, area.getWidth());
+    initH = juce::jmax(760, area.getHeight());
+  }
+
+  setResizeLimits(960, 560, 4096, 2160);
   setResizable(true, true);
+  setSize(initW, initH);
+
+  juce::Component::SafePointer<TheCEOAudioProcessorEditor> safeThis(this);
+  juce::MessageManager::callAsync([safeThis]() {
+    if (safeThis != nullptr) {
+      safeThis->applyStandaloneWindowChrome();
+    }
+  });
+}
+
+void TheCEOAudioProcessorEditor::applyStandaloneWindowChrome() {
+  if (windowConfigured) return;
+
+  if (audioProcessor.wrapperType != juce::AudioProcessor::wrapperType_Standalone) {
+    return;
+  }
+
+  for (int i = 0; i < juce::TopLevelWindow::getNumTopLevelWindows(); ++i) {
+    if (auto* docWin = dynamic_cast<juce::DocumentWindow*>(juce::TopLevelWindow::getTopLevelWindow(i))) {
+      windowConfigured = true;
+      docWin->setResizable(true, false);
+      docWin->setResizeLimits(960, 560, 4096, 2160);
+      docWin->setTitleBarButtonsRequired(juce::DocumentWindow::allButtons, false);
+      docWin->setUsingNativeTitleBar(true);
+
+      if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
+        docWin->setBounds(display->userArea);
+      }
+      break;
+    }
+  }
+}
+
+void TheCEOAudioProcessorEditor::parentHierarchyChanged() {
+  applyStandaloneWindowChrome();
 }
 
 void TheCEOAudioProcessorEditor::paint(juce::Graphics& g) {
