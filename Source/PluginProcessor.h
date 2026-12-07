@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -46,6 +47,7 @@ public:
   juce::String getLastRecordedFileName() const;
 
   juce::AudioProcessorValueTreeState apvts;
+  std::function<void()> onOpenStandaloneSettings;
 
   std::atomic<float> meterInputDb   { -60.0f };
   std::atomic<float> meterAdsrDb    { -60.0f };
