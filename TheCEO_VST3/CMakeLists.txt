@@ -91,6 +91,12 @@ target_compile_definitions(TheCEO PUBLIC
   JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/WebAssets/web_dist.zip")
+  juce_add_binary_data(TheCEOWebAssets SOURCES WebAssets/web_dist.zip)
+  target_compile_definitions(TheCEO PUBLIC THECEO_HAS_EMBEDDED_WEB=1)
+  target_link_libraries(TheCEO PRIVATE TheCEOWebAssets)
+endif()
+
 if(WIN32)
   target_compile_definitions(TheCEO PUBLIC
     JUCE_USE_WIN_WEBVIEW2=1
