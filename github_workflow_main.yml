@@ -1,0 +1,85 @@
+name: Build The CEO (Web & Windows VST3)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-web:
+    name: Build Web Console
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Upload Web Console ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TheCEO-Web-Console-dist
+          path: dist/
+          if-no-files-found: error
+
+  build-windows-vst3:
+    name: Build Windows x64 VST3
+    needs: build-web
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Built Web Console Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: TheCEO-Web-Console-dist
+          path: web_dist
+
+      - name: Package Web UI into TheCEO_VST3/WebAssets/web_dist.zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "TheCEO_VST3/WebAssets" | Out-Null
+          Compress-Archive -Path "web_dist/*" -DestinationPath "TheCEO_VST3/WebAssets/web_dist.zip" -Force
+
+      - name: Install Microsoft.Web.WebView2 NuGet package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}/_deps/Nuget" | Out-Null
+          nuget install Microsoft.Web.WebView2 -ExcludeVersion -OutputDirectory "${{ github.workspace }}/_deps/Nuget"
+
+      - name: Configure CMake (Visual Studio 2022 x64)
+        run: cmake -S TheCEO_VST3 -B build_win -G "Visual Studio 17 2022" -A x64 -DJUCE_WEBVIEW2_PACKAGE_LOCATION="${{ github.workspace }}/_deps/Nuget/Microsoft.Web.WebView2"
+
+      - name: Build VST3 and Standalone (.exe)
+        run: cmake --build build_win --config Release --parallel
+
+      - name: Package Windows VST3 & Standalone
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release_win | Out-Null
+          Copy-Item -Recurse -Force "build_win/TheCEO_artefacts/Release/VST3/The CEO.vst3" "release_win/The CEO.vst3"
+          Copy-Item -Force "build_win/TheCEO_artefacts/Release/Standalone/The CEO.exe" "release_win/The CEO.exe"
+
+      - name: Upload Windows VST3 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TheCEO-Windows-x64-VST3
+          path: release_win/
+          if-no-files-found: error
