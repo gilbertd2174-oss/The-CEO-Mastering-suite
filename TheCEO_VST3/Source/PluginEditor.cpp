@@ -169,10 +169,10 @@ std::optional<juce::WebBrowserComponent::Resource> provideWebResource(const juce
   }
  #else
   const juce::String fallbackHtml =
-    "<!doctype html><html><body style='margin:0;background:#24272d;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;'>"
+    "<!doctype html><html><head><meta charset='utf-8'></head><body style='margin:0;background:#24272d;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;'>"
     "<div style='background:#0b0c0f;border:1px solid #fff;padding:24px;border-radius:8px;max-width:520px;'>"
-    "<h2 style='margin:0 0 8px 0;'>The CEO — Compression Equalizing Operations</h2>"
-    "<p style='color:#94a3b8;font-size:14px;'>Web assets were not bundled in this local build. Run <code>npm run build</code> and package <code>dist/</code> into <code>TheCEO_VST3/WebAssets/web_dist.zip</code>, or start the dev server on <code>http://localhost:3000</code>.</p>"
+    "<h2 style='margin:0 0 8px 0;'>The CEO - Compression Equalizing Operations</h2>"
+    "<p style='color:#94a3b8;font-size:14px;'>Web assets were not bundled in this local build. Update <code>.github/workflows/main.yml</code> (from <code>github_workflow_main.yml</code>) or run <code>npm run build</code> and package <code>dist/</code> into <code>TheCEO_VST3/WebAssets/web_dist.zip</code>.</p>"
     "</div></body></html>";
   std::vector<std::byte> bytes(fallbackHtml.getNumBytesAsUTF8());
   std::memcpy(bytes.data(), fallbackHtml.toRawUTF8(), bytes.size());

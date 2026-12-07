@@ -91,7 +91,33 @@ target_compile_definitions(TheCEO PUBLIC
   JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
+get_filename_component(_repo_root "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/WebAssets/web_dist.zip" AND EXISTS "${_repo_root}/package.json")
+  if(NOT EXISTS "${_repo_root}/dist/index.html")
+    find_program(NPM_EXE NAMES npm.cmd npm)
+    if(NPM_EXE)
+      message(STATUS "TheCEO: Building web console UI via ${NPM_EXE}...")
+      execute_process(
+        COMMAND "${NPM_EXE}" install --legacy-peer-deps
+        WORKING_DIRECTORY "${_repo_root}"
+      )
+      execute_process(
+        COMMAND "${NPM_EXE}" run build
+        WORKING_DIRECTORY "${_repo_root}"
+      )
+    endif()
+  endif()
+  if(EXISTS "${_repo_root}/dist/index.html")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/WebAssets")
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -E tar cf "${CMAKE_CURRENT_SOURCE_DIR}/WebAssets/web_dist.zip" --format=zip .
+      WORKING_DIRECTORY "${_repo_root}/dist"
+    )
+  endif()
+endif()
+
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/WebAssets/web_dist.zip")
+  message(STATUS "TheCEO: Embedding WebAssets/web_dist.zip into binary")
   juce_add_binary_data(TheCEOWebAssets SOURCES WebAssets/web_dist.zip)
   target_compile_definitions(TheCEO PUBLIC THECEO_HAS_EMBEDDED_WEB=1)
   target_link_libraries(TheCEO PRIVATE TheCEOWebAssets)
