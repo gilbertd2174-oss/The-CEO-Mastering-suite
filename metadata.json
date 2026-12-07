@@ -1,0 +1,6 @@
+{
+  "name": "The CEO — Audio Mastering & Signal Console",
+  "description": "Precision 12-module studio mastering rack with input/output staging, dual compressors, 12-channel EQ with wave screen, tube amplifier with analog VU needle, harmonic exciter with noise gate, ADSR, resonant filter, delay, echo, and convolution reverb.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
