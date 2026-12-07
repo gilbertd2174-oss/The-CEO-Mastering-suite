@@ -39,7 +39,7 @@ jobs:
 
   build-windows-vst3:
     name: Build Windows x64 VST3
-    runs-on: windows-latest
+    runs-on: windows-2022
 
     steps:
       - name: Checkout repository
@@ -49,10 +49,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "${{ github.workspace }}/_deps/Nuget" | Out-Null
-          nuget install Microsoft.Web.WebView2 -OutputDirectory "${{ github.workspace }}/_deps/Nuget"
+          nuget install Microsoft.Web.WebView2 -ExcludeVersion -OutputDirectory "${{ github.workspace }}/_deps/Nuget"
 
       - name: Configure CMake (Visual Studio 2022 x64)
-        run: cmake -S TheCEO_VST3 -B build_win -G "Visual Studio 17 2022" -A x64 -DJUCE_WEBVIEW2_PACKAGE_LOCATION="${{ github.workspace }}/_deps/Nuget"
+        run: cmake -S TheCEO_VST3 -B build_win -G "Visual Studio 17 2022" -A x64 -DJUCE_WEBVIEW2_PACKAGE_LOCATION="${{ github.workspace }}/_deps/Nuget/Microsoft.Web.WebView2"
 
       - name: Build VST3 and Standalone (.exe)
         run: cmake --build build_win --config Release --parallel
