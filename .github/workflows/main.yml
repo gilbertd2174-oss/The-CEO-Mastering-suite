@@ -22,7 +22,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Type-check
         run: npm run lint
@@ -30,11 +30,12 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      - name: Upload web dist artifact
+      - name: Upload Web Console ZIP Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: the-ceo-web-dist
+          name: TheCEO-Web-Console-dist
           path: dist/
+          if-no-files-found: error
 
   build-windows-vst3:
     name: Build Windows x64 VST3
@@ -44,30 +45,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check for VST3 source folder
-        id: check_vst3
+      - name: Install Microsoft.Web.WebView2 NuGet package
         shell: pwsh
         run: |
-          if (Test-Path "TheCEO_VST3/CMakeLists.txt") {
-            "exists=true" >> $env:GITHUB_OUTPUT
-          } else {
-            "exists=false" >> $env:GITHUB_OUTPUT
-            Write-Host "No TheCEO_VST3 folder found; skipping VST3 compile."
-          }
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}/_deps/Nuget" | Out-Null
+          nuget install Microsoft.Web.WebView2 -OutputDirectory "${{ github.workspace }}/_deps/Nuget"
 
       - name: Configure CMake (Visual Studio 2022 x64)
-        if: steps.check_vst3.outputs.exists == 'true'
-        run: cmake -S TheCEO_VST3 -B build_win -G "Visual Studio 17 2022" -A x64
+        run: cmake -S TheCEO_VST3 -B build_win -G "Visual Studio 17 2022" -A x64 -DJUCE_WEBVIEW2_PACKAGE_LOCATION="${{ github.workspace }}/_deps/Nuget"
 
       - name: Build VST3 and Standalone (.exe)
-        if: steps.check_vst3.outputs.exists == 'true'
         run: cmake --build build_win --config Release --parallel
 
-      - name: Upload Windows VST3 & Standalone artifacts
-        if: steps.check_vst3.outputs.exists == 'true'
+      - name: Package Windows VST3 & Standalone
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release_win | Out-Null
+          Copy-Item -Recurse -Force "build_win/TheCEO_artefacts/Release/VST3/The CEO.vst3" "release_win/The CEO.vst3"
+          Copy-Item -Force "build_win/TheCEO_artefacts/Release/Standalone/The CEO.exe" "release_win/The CEO.exe"
+
+      - name: Upload Windows VST3 Artifact
         uses: actions/upload-artifact@v4
         with:
           name: TheCEO-Windows-x64-VST3
-          path: |
-            build_win/TheCEO_artefacts/Release/VST3/
-            build_win/TheCEO_artefacts/Release/Standalone/
+          path: release_win/
+          if-no-files-found: error
