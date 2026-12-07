@@ -1,4 +1,5 @@
 name: Build The CEO (Web & Windows VST3)
+
 on:
   push:
     branches: [main]
@@ -57,5 +58,3 @@ jobs:
           path: |
             build_win/TheCEO_artefacts/Release/VST3/
             build_win/TheCEO_artefacts/Release/Standalone/
-
-
