@@ -124,6 +124,11 @@ void syncRackFromJs(juce::AudioProcessorValueTreeState& apvts, const juce::var& 
     setBoolIfProp(apvts, outObj, "bypass", "output_bypass");
     setFloatIfProp(apvts, outObj, "masterDb", "output_master");
     setFloatIfProp(apvts, outObj, "pan", "output_pan");
+    if (outObj->hasProperty("antiAliasMode")) {
+      const auto aaStr = outObj->getProperty("antiAliasMode").toString();
+      const float aaVal = aaStr == "none" ? 0.0f : (aaStr == "2x" ? 1.0f : 2.0f);
+      setFloatParamIfChanged(apvts, "anti_alias_mode", aaVal);
+    }
   }
   if (auto* adsr = rack->getProperty("adsr").getDynamicObject()) {
     setBoolIfProp(apvts, adsr, "on", "adsr_on");
@@ -223,7 +228,8 @@ std::optional<juce::WebBrowserComponent::Resource> provideWebResource(const juce
 static juce::WebBrowserComponent::Options createWebViewOptions(
   TheCEOAudioProcessor& processor,
   std::function<void()> onUiReady,
-  std::function<void(bool)> onRecordToggle
+  std::function<void(bool)> onRecordToggle,
+  std::function<void()> onOpenSettings
 ) {
   auto opts = juce::WebBrowserComponent::Options{}
     .withNativeIntegrationEnabled(true)
@@ -240,6 +246,9 @@ static juce::WebBrowserComponent::Options createWebViewOptions(
         wantRecord = static_cast<bool>(obj->getProperty("recording"));
       }
       if (onRecordToggle) onRecordToggle(wantRecord);
+    })
+    .withEventListener("ceoOpenAudioSettings", [onOpenSettings](const juce::var&) {
+      if (onOpenSettings) onOpenSettings();
     });
 
  #if JUCE_WINDOWS
@@ -283,6 +292,14 @@ TheCEOAudioProcessorEditor::TheCEOAudioProcessorEditor(TheCEOAudioProcessor& p)
           }
           safeThis->pushTelemetryToWeb();
         });
+      },
+      [this]() {
+        juce::Component::SafePointer<TheCEOAudioProcessorEditor> safeThis(this);
+        juce::MessageManager::callAsync([safeThis]() {
+          if (safeThis != nullptr && safeThis->audioProcessor.onOpenStandaloneSettings) {
+            safeThis->audioProcessor.onOpenStandaloneSettings();
+          }
+        });
       }
     ))
 {
@@ -291,29 +308,22 @@ TheCEOAudioProcessorEditor::TheCEOAudioProcessorEditor(TheCEOAudioProcessor& p)
   webView.goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
 
   const bool isStandalone = (p.wrapperType == juce::AudioProcessor::wrapperType_Standalone);
-  int initW = isStandalone ? 1600 : 1440;
-  int initH = isStandalone ? 960 : 820;
+  int initW = isStandalone ? 1280 : 1240;
+  int initH = isStandalone ? 700  : 640;
   if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
     const auto area = display->userArea;
     if (isStandalone) {
-      initW = juce::jmax(1120, area.getWidth());
-      initH = juce::jmax(760, area.getHeight());
+      initW = juce::jmin(1440, juce::jmax(940, area.getWidth() - 40));
+      initH = juce::jmin(800,  juce::jmax(520, area.getHeight() - 60));
     } else {
-      initW = juce::jmin(1480, juce::jmax(1120, area.getWidth() - 80));
-      initH = juce::jmin(840, juce::jmax(640, area.getHeight() - 120));
+      initW = juce::jmin(1400, juce::jmax(940, area.getWidth() - 80));
+      initH = juce::jmin(760,  juce::jmax(520, area.getHeight() - 100));
     }
   }
 
-  setResizeLimits(960, 560, 4096, 2160);
-  setResizable(true, true);
+  setResizeLimits(920, 500, 4096, 2160);
+  setResizable(true, !isStandalone);
   setSize(initW, initH);
-
-  juce::Component::SafePointer<TheCEOAudioProcessorEditor> safeThis(this);
-  juce::MessageManager::callAsync([safeThis]() {
-    if (safeThis != nullptr) {
-      safeThis->applyStandaloneWindowChrome();
-    }
-  });
 
   startTimerHz(30);
 }
@@ -374,6 +384,8 @@ void TheCEOAudioProcessorEditor::sendHostStateToWeb() {
   output->setProperty("bypass", getParamBool(apvts, "output_bypass", false));
   output->setProperty("masterDb", getParamFloat(apvts, "output_master", 0.0f));
   output->setProperty("pan", getParamFloat(apvts, "output_pan", 0.0f));
+  const int aaIdx = static_cast<int>(std::lround(getParamFloat(apvts, "anti_alias_mode", 2.0f)));
+  output->setProperty("antiAliasMode", aaIdx == 0 ? "none" : (aaIdx == 1 ? "2x" : "4x"));
   rack->setProperty("output", juce::var(output));
 
   auto* adsr = new juce::DynamicObject();
@@ -420,6 +432,7 @@ void TheCEOAudioProcessorEditor::sendHostStateToWeb() {
 
   auto* payload = new juce::DynamicObject();
   payload->setProperty("rack", juce::var(rack));
+  payload->setProperty("isStandalone", audioProcessor.wrapperType == juce::AudioProcessor::wrapperType_Standalone);
   webView.emitEventIfBrowserIsVisible("ceoHostState", juce::var(payload));
 }
 
@@ -517,33 +530,6 @@ void TheCEOAudioProcessorEditor::pushTelemetryToWeb() {
   payload->setProperty("lastSavedFile", audioProcessor.getLastRecordedFileName());
 
   webView.emitEventIfBrowserIsVisible("ceoTelemetry", juce::var(payload));
-}
-
-void TheCEOAudioProcessorEditor::applyStandaloneWindowChrome() {
-  if (windowConfigured) return;
-
-  if (audioProcessor.wrapperType != juce::AudioProcessor::wrapperType_Standalone) {
-    return;
-  }
-
-  for (int i = 0; i < juce::TopLevelWindow::getNumTopLevelWindows(); ++i) {
-    if (auto* docWin = dynamic_cast<juce::DocumentWindow*>(juce::TopLevelWindow::getTopLevelWindow(i))) {
-      windowConfigured = true;
-      docWin->setResizable(true, false);
-      docWin->setResizeLimits(960, 560, 4096, 2160);
-      docWin->setTitleBarButtonsRequired(juce::DocumentWindow::allButtons, false);
-      docWin->setUsingNativeTitleBar(true);
-
-      if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
-        docWin->setBounds(display->userArea);
-      }
-      break;
-    }
-  }
-}
-
-void TheCEOAudioProcessorEditor::parentHierarchyChanged() {
-  applyStandaloneWindowChrome();
 }
 
 void TheCEOAudioProcessorEditor::paint(juce::Graphics& g) {

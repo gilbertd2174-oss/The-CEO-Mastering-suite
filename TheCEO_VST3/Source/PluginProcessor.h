@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -46,6 +47,7 @@ public:
   juce::String getLastRecordedFileName() const;
 
   juce::AudioProcessorValueTreeState apvts;
+  std::function<void()> onOpenStandaloneSettings;
 
   std::atomic<float> meterInputDb   { -60.0f };
   std::atomic<float> meterAdsrDb    { -60.0f };
@@ -103,6 +105,7 @@ private:
   std::atomic<float>* pOutputBypass = nullptr;
   std::atomic<float>* pOutputMaster = nullptr;
   std::atomic<float>* pOutputPan = nullptr;
+  std::atomic<float>* pAntiAliasMode = nullptr;
 
   std::atomic<float>* pAdsrOn = nullptr;
   std::atomic<float>* pComp2On = nullptr;
@@ -142,6 +145,17 @@ private:
   using IIRFilter = juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>, juce::dsp::IIR::Coefficients<float>>;
   std::array<IIRFilter, 12> eqBands;
   std::array<float, 12> lastEqGainDb {};
+
+  std::unique_ptr<juce::dsp::Oversampling<float>> ampOs2x;
+  std::unique_ptr<juce::dsp::Oversampling<float>> ampOs4x;
+  std::unique_ptr<juce::dsp::Oversampling<float>> excOs2x;
+  std::unique_ptr<juce::dsp::Oversampling<float>> excOs4x;
+  IIRFilter aaLpf1;
+  IIRFilter aaLpf2;
+  int osChannels = 0;
+  int osMaxBlockSize = 0;
+  int lastAaMode = 2;
+  bool aaWasActive = true;
 
   juce::AudioBuffer<float> comp2DryBuffer;
   juce::AudioBuffer<float> exciterScratchBuffer;

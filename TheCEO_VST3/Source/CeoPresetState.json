@@ -58,7 +58,8 @@
       "on": true,
       "bypass": false,
       "masterDb": 0,
-      "pan": 0
+      "pan": 0,
+      "antiAliasMode": "4x"
     },
     "adsr": {
       "on": false,

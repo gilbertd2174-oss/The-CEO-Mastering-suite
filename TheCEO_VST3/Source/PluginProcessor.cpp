@@ -83,10 +83,11 @@ void TheCEOAudioProcessor::cacheParameterPointers() {
   pExciterFreq      = apvts.getRawParameterValue("exciter_freq");
   pExciterGate      = apvts.getRawParameterValue("exciter_gate");
 
-  pOutputOn     = apvts.getRawParameterValue("output_on");
-  pOutputBypass = apvts.getRawParameterValue("output_bypass");
-  pOutputMaster = apvts.getRawParameterValue("output_master");
-  pOutputPan    = apvts.getRawParameterValue("output_pan");
+  pOutputOn      = apvts.getRawParameterValue("output_on");
+  pOutputBypass  = apvts.getRawParameterValue("output_bypass");
+  pOutputMaster  = apvts.getRawParameterValue("output_master");
+  pOutputPan     = apvts.getRawParameterValue("output_pan");
+  pAntiAliasMode = apvts.getRawParameterValue("anti_alias_mode");
 
   pAdsrOn       = apvts.getRawParameterValue("adsr_on");
 
@@ -161,11 +162,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout TheCEOAudioProcessor::create
   params.push_back(std::make_unique<juce::AudioParameterFloat>("exciter_freq", "Exciter Freq", 1500.0f, 10000.0f, 3800.00f));
   params.push_back(std::make_unique<juce::AudioParameterFloat>("exciter_gate", "Noise Gate", -70.0f, -10.0f, -62.00f));
 
-  // Output
+  // Output + Anti-Aliasing
   params.push_back(std::make_unique<juce::AudioParameterBool>("output_on", "Output On", true));
   params.push_back(std::make_unique<juce::AudioParameterBool>("output_bypass", "Output Bypass", false));
   params.push_back(std::make_unique<juce::AudioParameterFloat>("output_master", "Output Master", -60.0f, 12.0f, 0.00f));
   params.push_back(std::make_unique<juce::AudioParameterFloat>("output_pan", "Output Balance", -100.0f, 100.0f, 0.00f));
+  params.push_back(std::make_unique<juce::AudioParameterInt>("anti_alias_mode", "Anti-Alias Oversampling", 0, 2, 2));
 
   // FX: ADSR, Comp II, Filter, Delay, Echo, Reverb
   params.push_back(std::make_unique<juce::AudioParameterBool>("adsr_on", "ADSR On", false));
@@ -390,6 +392,33 @@ void TheCEOAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
   comp2DryBuffer.setSize(safeCh, safeBlock, false, true, true);
   exciterScratchBuffer.setSize(safeCh, safeBlock, false, true, true);
 
+  osChannels = safeCh;
+  osMaxBlockSize = juce::jmax(safeBlock, 2048);
+  ampOs2x = std::make_unique<juce::dsp::Oversampling<float>>(
+    static_cast<size_t>(safeCh), 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
+  ampOs4x = std::make_unique<juce::dsp::Oversampling<float>>(
+    static_cast<size_t>(safeCh), 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
+  excOs2x = std::make_unique<juce::dsp::Oversampling<float>>(
+    static_cast<size_t>(safeCh), 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
+  excOs4x = std::make_unique<juce::dsp::Oversampling<float>>(
+    static_cast<size_t>(safeCh), 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
+  ampOs2x->initProcessing(static_cast<size_t>(osMaxBlockSize));
+  ampOs4x->initProcessing(static_cast<size_t>(osMaxBlockSize));
+  excOs2x->initProcessing(static_cast<size_t>(osMaxBlockSize));
+  excOs4x->initProcessing(static_cast<size_t>(osMaxBlockSize));
+  ampOs2x->reset();
+  ampOs4x->reset();
+  excOs2x->reset();
+  excOs4x->reset();
+
+  const float aaCornerHz = juce::jmin(20000.0f, static_cast<float>(currentSampleRate * 0.435));
+  aaLpf1.prepare(spec);
+  aaLpf2.prepare(spec);
+  *aaLpf1.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass(currentSampleRate, aaCornerHz, 0.5411961f);
+  *aaLpf2.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass(currentSampleRate, aaCornerHz, 1.3065630f);
+  aaLpf1.reset();
+  aaLpf2.reset();
+
   panSmoothed.reset(currentSampleRate, 0.02);
   ampMixSmoothed.reset(currentSampleRate, 0.02);
   ampDriveSmoothed.reset(currentSampleRate, 0.02);
@@ -418,6 +447,8 @@ void TheCEOAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 
   lastReverbSize = -1.0f;
   lastReverbMix  = -1.0f;
+  lastAaMode     = juce::jlimit(0, 2, static_cast<int>(std::lround(pAntiAliasMode->load())));
+  aaWasActive    = lastAaMode > 0;
   filterWasActive = pFilterOn->load() > 0.5f;
   delayWasActive = pDelayOn->load() > 0.5f;
   echoWasActive  = pEchoOn->load() > 0.5f;
@@ -571,24 +602,61 @@ void TheCEOAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
   }
   meterFilterDb.store(calcRmsDb(buffer), std::memory_order_relaxed);
 
-  // 6. Tube Amplifier Stage (DC-offset compensated)
+  // 6. Tube Amplifier Stage (DC-offset compensated + Polyphase Oversampling)
+  const int aaMode = juce::jlimit(0, 2, static_cast<int>(std::lround(pAntiAliasMode->load())));
+  if (aaMode != lastAaMode) {
+    if (ampOs2x != nullptr) ampOs2x->reset();
+    if (ampOs4x != nullptr) ampOs4x->reset();
+    if (excOs2x != nullptr) excOs2x->reset();
+    if (excOs4x != nullptr) excOs4x->reset();
+    lastAaMode = aaMode;
+  }
+
+  const bool canOversample = (aaMode > 0 && numCh == osChannels && numSamples <= osMaxBlockSize);
+  juce::dsp::Oversampling<float>* activeAmpOs = canOversample ? (aaMode == 2 ? ampOs4x.get() : ampOs2x.get()) : nullptr;
+  juce::dsp::Oversampling<float>* activeExcOs = canOversample ? (aaMode == 2 ? excOs4x.get() : excOs2x.get()) : nullptr;
+
   const bool ampActive = pAmpOn->load() > 0.5f && pAmpBypass->load() < 0.5f;
   ampMixSmoothed.setTargetValue(ampActive ? 1.0f : 0.0f);
   ampDriveSmoothed.setTargetValue(pAmpDrive->load());
   ampBiasSmoothed.setTargetValue(pAmpBias->load());
 
   if (ampActive || ampMixSmoothed.isSmoothing()) {
-    for (int s = 0; s < numSamples; ++s) {
-      const float mix   = ampMixSmoothed.getNextValue();
-      const float drive = 1.0f + (ampDriveSmoothed.getNextValue() / 100.0f) * 6.0f;
-      const float bias  = (ampBiasSmoothed.getNextValue() / 100.0f) * 0.25f;
-      const float dcOffset = std::tanh(bias * drive);
-      const float normInv  = 1.0f / std::sqrt(drive);
-      for (int ch = 0; ch < numCh; ++ch) {
-        float* data = buffer.getWritePointer(ch);
-        const float dry = data[s];
-        const float sat = (std::tanh((dry + bias) * drive) - dcOffset) * normInv;
-        data[s] = dry * (1.0f - mix) + sat * mix;
+    if (activeAmpOs != nullptr) {
+      auto osBlock = activeAmpOs->processSamplesUp(block);
+      const size_t factor = activeAmpOs->getOversamplingFactor();
+      const size_t osSamples = osBlock.getNumSamples();
+      for (int baseS = 0; baseS < numSamples; ++baseS) {
+        const float mix   = ampMixSmoothed.getNextValue();
+        const float drive = 1.0f + (ampDriveSmoothed.getNextValue() / 100.0f) * 6.0f;
+        const float bias  = (ampBiasSmoothed.getNextValue() / 100.0f) * 0.25f;
+        const float dcOffset = std::tanh(bias * drive);
+        const float normInv  = 1.0f / std::sqrt(drive);
+        for (size_t sub = 0; sub < factor; ++sub) {
+          const size_t osIdx = static_cast<size_t>(baseS) * factor + sub;
+          if (osIdx >= osSamples) break;
+          for (int ch = 0; ch < numCh; ++ch) {
+            float* data = osBlock.getChannelPointer(static_cast<size_t>(ch));
+            const float dry = data[osIdx];
+            const float sat = (std::tanh((dry + bias) * drive) - dcOffset) * normInv;
+            data[osIdx] = dry * (1.0f - mix) + sat * mix;
+          }
+        }
+      }
+      activeAmpOs->processSamplesDown(block);
+    } else {
+      for (int s = 0; s < numSamples; ++s) {
+        const float mix   = ampMixSmoothed.getNextValue();
+        const float drive = 1.0f + (ampDriveSmoothed.getNextValue() / 100.0f) * 6.0f;
+        const float bias  = (ampBiasSmoothed.getNextValue() / 100.0f) * 0.25f;
+        const float dcOffset = std::tanh(bias * drive);
+        const float normInv  = 1.0f / std::sqrt(drive);
+        for (int ch = 0; ch < numCh; ++ch) {
+          float* data = buffer.getWritePointer(ch);
+          const float dry = data[s];
+          const float sat = (std::tanh((dry + bias) * drive) - dcOffset) * normInv;
+          data[s] = dry * (1.0f - mix) + sat * mix;
+        }
       }
     }
   }
@@ -596,7 +664,7 @@ void TheCEOAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
   meterAmpDb.store(ampRmsDb, std::memory_order_relaxed);
   ampVuDb.store(juce::jlimit(-20.0f, 3.0f, ampRmsDb + 12.0f), std::memory_order_relaxed);
 
-  // 7. Exciter Harmonics & Noise Gate
+  // 7. Exciter Harmonics (Polyphase Oversampled) & Noise Gate
   const bool excActive = pExciterOn->load() > 0.5f && pExciterBypass->load() < 0.5f;
   exciterMixSmoothed.setTargetValue(excActive ? (pExciterHarmonics->load() / 100.0f) * 0.45f : 0.0f);
 
@@ -611,12 +679,30 @@ void TheCEOAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     juce::dsp::ProcessContextReplacing<float> excCtx(excBlock);
     exciterHpf.process(excCtx);
 
-    for (int s = 0; s < numSamples; ++s) {
-      const float wetAmt = exciterMixSmoothed.getNextValue();
+    if (activeExcOs != nullptr) {
+      auto osExcBlock = activeExcOs->processSamplesUp(excBlock);
+      const size_t osExcSamples = osExcBlock.getNumSamples();
       for (int ch = 0; ch < numCh; ++ch) {
-        const float hp = exciterScratchBuffer.getSample(ch, s);
-        const float excSat = std::tanh(hp * 3.5f);
-        buffer.addSample(ch, s, excSat * wetAmt);
+        float* excData = osExcBlock.getChannelPointer(static_cast<size_t>(ch));
+        for (size_t s = 0; s < osExcSamples; ++s) {
+          excData[s] = std::tanh(excData[s] * 3.5f);
+        }
+      }
+      activeExcOs->processSamplesDown(excBlock);
+      for (int s = 0; s < numSamples; ++s) {
+        const float wetAmt = exciterMixSmoothed.getNextValue();
+        for (int ch = 0; ch < numCh; ++ch) {
+          buffer.addSample(ch, s, exciterScratchBuffer.getSample(ch, s) * wetAmt);
+        }
+      }
+    } else {
+      for (int s = 0; s < numSamples; ++s) {
+        const float wetAmt = exciterMixSmoothed.getNextValue();
+        for (int ch = 0; ch < numCh; ++ch) {
+          const float hp = exciterScratchBuffer.getSample(ch, s);
+          const float excSat = std::tanh(hp * 3.5f);
+          buffer.addSample(ch, s, excSat * wetAmt);
+        }
       }
     }
 
@@ -636,6 +722,17 @@ void TheCEOAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
   } else {
     gateOpenFlag.store(true, std::memory_order_relaxed);
+  }
+
+  // 7b. Steep 4th-Order (24 dB/oct) Butterworth Anti-Aliasing LPF Reconstruction Stage
+  if (aaMode > 0) {
+    aaWasActive = true;
+    aaLpf1.process(context);
+    aaLpf2.process(context);
+  } else if (aaWasActive) {
+    aaLpf1.reset();
+    aaLpf2.reset();
+    aaWasActive = false;
   }
   meterExciterDb.store(calcRmsDb(buffer), std::memory_order_relaxed);
 
