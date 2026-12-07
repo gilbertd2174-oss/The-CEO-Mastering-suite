@@ -129,6 +129,7 @@ if(WIN32)
   target_compile_definitions(TheCEO PUBLIC
     JUCE_USE_WIN_WEBVIEW2=1
     JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
+    JUCE_WIN_PER_MONITOR_DPI_AWARE=1
   )
   if(THECEO_WEBVIEW2_INCLUDE_DIR)
     target_include_directories(TheCEO PUBLIC "${THECEO_WEBVIEW2_INCLUDE_DIR}")
@@ -136,6 +137,15 @@ if(WIN32)
   if(THECEO_WEBVIEW2_STATIC_LIB)
     target_link_libraries(TheCEO PUBLIC "${THECEO_WEBVIEW2_STATIC_LIB}" version)
   endif()
+endif()
+
+if(TARGET TheCEO_Standalone)
+  target_sources(TheCEO_Standalone PRIVATE
+    Source/CustomStandalone.cpp
+  )
+  target_compile_definitions(TheCEO_Standalone PRIVATE
+    JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1
+  )
 endif()
 
 target_link_libraries(TheCEO PRIVATE
