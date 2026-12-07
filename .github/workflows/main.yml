@@ -1,1 +1,62 @@
+name: Build The CEO (Web & Windows VST3)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-web:
+    name: Build Web Console
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Upload web dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: the-ceo-web-dist
+          path: dist/
+
+  build-windows-vst3:
+    name: Build Windows x64 VST3
+    runs-on: windows-latest
+    if: hashFiles('TheCEO_VST3/CMakeLists.txt') != ''
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Visual Studio 2022 x64)
+        run: cmake -S TheCEO_VST3 -B build_win -G "Visual Studio 17 2022" -A x64
+
+      - name: Build VST3 and Standalone (.exe)
+        run: cmake --build build_win --config Release --parallel
+
+      - name: Upload Windows VST3 & Standalone artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TheCEO-Windows-x64-VST3
+          path: |
+            build_win/TheCEO_artefacts/Release/VST3/
+            build_win/TheCEO_artefacts/Release/Standalone/
+
 
