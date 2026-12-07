@@ -11,6 +11,19 @@
  #include "BinaryData.h"
 #endif
 
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #ifndef WIN32_LEAN_AND_MEAN
+  #define WIN32_LEAN_AND_MEAN
+ #endif
+ #ifndef NOGDI
+  #define NOGDI
+ #endif
+ #include <windows.h>
+#endif
+
 namespace {
 
 juce::String getMimeTypeForPath(const juce::String& path) {
@@ -296,21 +309,21 @@ TheCEOAudioProcessorEditor::TheCEOAudioProcessorEditor(TheCEOAudioProcessor& p)
   webView.goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
 
   const bool isStandalone = (p.wrapperType == juce::AudioProcessor::wrapperType_Standalone);
-  int initW = isStandalone ? 1600 : 1440;
-  int initH = isStandalone ? 960 : 820;
+  int initW = isStandalone ? 1360 : 1280;
+  int initH = isStandalone ? 760  : 700;
   if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
     const auto area = display->userArea;
     if (isStandalone) {
-      initW = juce::jmax(1120, area.getWidth());
-      initH = juce::jmax(760, area.getHeight());
+      initW = juce::jmin(1480, juce::jmax(940, area.getWidth() - 60));
+      initH = juce::jmin(820,  juce::jmax(540, area.getHeight() - 90));
     } else {
-      initW = juce::jmin(1480, juce::jmax(1120, area.getWidth() - 80));
-      initH = juce::jmin(840, juce::jmax(640, area.getHeight() - 120));
+      initW = juce::jmin(1440, juce::jmax(940, area.getWidth() - 80));
+      initH = juce::jmin(800,  juce::jmax(540, area.getHeight() - 120));
     }
   }
 
-  setResizeLimits(960, 560, 4096, 2160);
-  setResizable(true, true);
+  setResizeLimits(920, 520, 4096, 2160);
+  setResizable(true, !isStandalone);
   setSize(initW, initH);
 
   juce::Component::SafePointer<TheCEOAudioProcessorEditor> safeThis(this);
@@ -431,6 +444,9 @@ void TheCEOAudioProcessorEditor::sendHostStateToWeb() {
 }
 
 void TheCEOAudioProcessorEditor::timerCallback() {
+  if (!windowConfigured) {
+    applyStandaloneWindowChrome();
+  }
   if (!uiReady.load() || !isVisible()) return;
   pushTelemetryToWeb();
 }
@@ -530,27 +546,56 @@ void TheCEOAudioProcessorEditor::applyStandaloneWindowChrome() {
   if (windowConfigured) return;
 
   if (audioProcessor.wrapperType != juce::AudioProcessor::wrapperType_Standalone) {
+    windowConfigured = true;
     return;
   }
 
-  for (int i = 0; i < juce::TopLevelWindow::getNumTopLevelWindows(); ++i) {
-    if (auto* docWin = dynamic_cast<juce::DocumentWindow*>(juce::TopLevelWindow::getTopLevelWindow(i))) {
-      windowConfigured = true;
-      docWin->setResizable(true, false);
-      docWin->setResizeLimits(960, 560, 4096, 2160);
-      docWin->setTitleBarButtonsRequired(juce::DocumentWindow::allButtons, false);
-      docWin->setUsingNativeTitleBar(true);
-
-      if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
-        docWin->setBounds(display->userArea);
-      }
-      break;
-    }
+  auto* docWin = findParentComponentOfClass<juce::DocumentWindow>();
+  if (docWin == nullptr || !docWin->isShowing() || docWin->getPeer() == nullptr) {
+    return;
   }
+
+  windowConfigured = true;
+  docWin->setResizable(true, false);
+  docWin->setResizeLimits(920, 520, 4096, 2160);
+  docWin->setTitleBarButtonsRequired(juce::DocumentWindow::allButtons, false);
+  docWin->setUsingNativeTitleBar(true);
+
+  juce::Component::SafePointer<juce::DocumentWindow> safeWin(docWin);
+  juce::Component::SafePointer<TheCEOAudioProcessorEditor> safeEd(this);
+  juce::MessageManager::callAsync([safeWin, safeEd]() {
+    if (safeWin == nullptr) return;
+    safeWin->setResizable(true, false);
+    safeWin->setTitleBarButtonsRequired(juce::DocumentWindow::allButtons, false);
+
+   #if JUCE_WINDOWS
+    if (auto* peer = safeWin->getPeer()) {
+      if (HWND hwnd = static_cast<HWND>(peer->getNativeHandle())) {
+        LONG_PTR style = ::GetWindowLongPtrW(hwnd, GWL_STYLE);
+        style |= (WS_MAXIMIZEBOX | WS_MINIMIZEBOX | WS_THICKFRAME | WS_CAPTION | WS_SYSMENU);
+        ::SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+        ::SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        ::ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+      }
+    }
+   #else
+    if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
+      safeWin->setBounds(display->userArea);
+    }
+   #endif
+
+    if (safeEd != nullptr) {
+      safeEd->resized();
+    }
+  });
 }
 
 void TheCEOAudioProcessorEditor::parentHierarchyChanged() {
   applyStandaloneWindowChrome();
+  if (!getLocalBounds().isEmpty()) {
+    webView.setBounds(getLocalBounds());
+  }
 }
 
 void TheCEOAudioProcessorEditor::paint(juce::Graphics& g) {
