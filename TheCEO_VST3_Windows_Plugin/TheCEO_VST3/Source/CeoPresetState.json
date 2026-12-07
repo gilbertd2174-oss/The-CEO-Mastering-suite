@@ -1,0 +1,111 @@
+{
+  "plugin": "The CEO — Compression Equalizing Operations",
+  "format": "VST3",
+  "platformTargets": [
+    "Windows x64 (MSVC + WebView2)",
+    "macOS Universal",
+    "Linux x86_64"
+  ],
+  "bpm": 112,
+  "rack": {
+    "input": {
+      "on": true,
+      "bypass": false,
+      "gainDb": 0,
+      "trimDb": 0
+    },
+    "comp1": {
+      "on": true,
+      "bypass": false,
+      "thresholdDb": -18,
+      "ratio": 4,
+      "limiterCeilingDb": -1,
+      "attackMs": 12
+    },
+    "eq": {
+      "on": true,
+      "bypass": false,
+      "bands": [
+        1.5,
+        2,
+        0.5,
+        -1,
+        -0.5,
+        0,
+        1,
+        2,
+        1.5,
+        1,
+        2,
+        1.5
+      ]
+    },
+    "amp": {
+      "on": true,
+      "bypass": false,
+      "drive": 26,
+      "bias": 8,
+      "outputTrimDb": 0
+    },
+    "exciter": {
+      "on": true,
+      "bypass": false,
+      "harmonics": 32,
+      "freqHz": 3800,
+      "gateThresholdDb": -62
+    },
+    "output": {
+      "on": true,
+      "bypass": false,
+      "masterDb": 0,
+      "pan": 0
+    },
+    "adsr": {
+      "on": false,
+      "bypass": false,
+      "attackMs": 35,
+      "decayMs": 280,
+      "sustain": 78,
+      "releaseMs": 320,
+      "cycleMs": 1000,
+      "curve": "exponential"
+    },
+    "comp2": {
+      "on": true,
+      "bypass": false,
+      "thresholdDb": -22,
+      "ratio": 3,
+      "mix": 45,
+      "makeupDb": 3
+    },
+    "filter": {
+      "on": false,
+      "bypass": false,
+      "mode": "lowpass",
+      "cutoffHz": 14500,
+      "resonance": 1.4
+    },
+    "delay": {
+      "on": false,
+      "bypass": false,
+      "timeMs": 280,
+      "feedback": 34,
+      "mix": 25
+    },
+    "echo": {
+      "on": false,
+      "bypass": false,
+      "timeMs": 420,
+      "repeats": 42,
+      "toneHz": 2800,
+      "mix": 22
+    },
+    "reverb": {
+      "on": true,
+      "bypass": false,
+      "sizeSec": 1.6,
+      "dampingHz": 5200,
+      "mix": 18
+    }
+  }
+}
