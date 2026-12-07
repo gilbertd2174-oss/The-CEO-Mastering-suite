@@ -44,10 +44,12 @@ if(WIN32)
     NO_DEFAULT_PATH
   )
 
-  if(THECEO_WEBVIEW2_INCLUDE_DIR AND NOT DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION)
+  if(THECEO_WEBVIEW2_INCLUDE_DIR)
     get_filename_component(_wv2_native_dir "${THECEO_WEBVIEW2_INCLUDE_DIR}" DIRECTORY)
     get_filename_component(_wv2_build_dir "${_wv2_native_dir}" DIRECTORY)
-    get_filename_component(JUCE_WEBVIEW2_PACKAGE_LOCATION "${_wv2_build_dir}" DIRECTORY)
+    get_filename_component(_wv2_pkg_root "${_wv2_build_dir}" DIRECTORY)
+    set(WebView2_root_dir "${_wv2_pkg_root}" CACHE PATH "WebView2 NuGet root dir" FORCE)
+    set(JUCE_WEBVIEW2_PACKAGE_LOCATION "${_wv2_pkg_root}" CACHE PATH "JUCE WebView2 package location" FORCE)
   endif()
 endif()
 
