@@ -9,14 +9,45 @@ if(MSVC)
   add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 endif()
 
-if(WIN32 AND NOT DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION)
-  find_program(NUGET_EXE NAMES nuget)
-  if(NUGET_EXE)
-    execute_process(
-      COMMAND "${NUGET_EXE}" install "Microsoft.Web.WebView2" -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/_deps/Nuget"
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    )
-    set(JUCE_WEBVIEW2_PACKAGE_LOCATION "${CMAKE_BINARY_DIR}/_deps/Nuget/Microsoft.Web.WebView2")
+if(WIN32)
+  set(_wv2_search_dirs "")
+  if(DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION AND EXISTS "${JUCE_WEBVIEW2_PACKAGE_LOCATION}")
+    list(APPEND _wv2_search_dirs "${JUCE_WEBVIEW2_PACKAGE_LOCATION}")
+    file(GLOB _wv2_sub1 "${JUCE_WEBVIEW2_PACKAGE_LOCATION}/Microsoft.Web.WebView2*")
+    list(APPEND _wv2_search_dirs ${_wv2_sub1})
+  endif()
+
+  if(NOT _wv2_search_dirs)
+    find_program(NUGET_EXE NAMES nuget)
+    if(NUGET_EXE)
+      execute_process(
+        COMMAND "${NUGET_EXE}" install "Microsoft.Web.WebView2" -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/_deps/Nuget"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      )
+    endif()
+  endif()
+
+  file(GLOB _wv2_sub2 "${CMAKE_BINARY_DIR}/_deps/Nuget/Microsoft.Web.WebView2*")
+  list(APPEND _wv2_search_dirs "${CMAKE_BINARY_DIR}/_deps/Nuget" ${_wv2_sub2})
+
+  find_path(THECEO_WEBVIEW2_INCLUDE_DIR
+    NAMES WebView2.h
+    PATHS ${_wv2_search_dirs}
+    PATH_SUFFIXES build/native/include Microsoft.Web.WebView2/build/native/include
+    NO_DEFAULT_PATH
+  )
+
+  find_library(THECEO_WEBVIEW2_STATIC_LIB
+    NAMES WebView2LoaderStatic
+    PATHS ${_wv2_search_dirs}
+    PATH_SUFFIXES build/native/x64 Microsoft.Web.WebView2/build/native/x64
+    NO_DEFAULT_PATH
+  )
+
+  if(THECEO_WEBVIEW2_INCLUDE_DIR AND NOT DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION)
+    get_filename_component(_wv2_native_dir "${THECEO_WEBVIEW2_INCLUDE_DIR}" DIRECTORY)
+    get_filename_component(_wv2_build_dir "${_wv2_native_dir}" DIRECTORY)
+    get_filename_component(JUCE_WEBVIEW2_PACKAGE_LOCATION "${_wv2_build_dir}" DIRECTORY)
   endif()
 endif()
 
@@ -63,6 +94,12 @@ if(WIN32)
     JUCE_USE_WIN_WEBVIEW2=1
     JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
   )
+  if(THECEO_WEBVIEW2_INCLUDE_DIR)
+    target_include_directories(TheCEO PUBLIC "${THECEO_WEBVIEW2_INCLUDE_DIR}")
+  endif()
+  if(THECEO_WEBVIEW2_STATIC_LIB)
+    target_link_libraries(TheCEO PUBLIC "${THECEO_WEBVIEW2_STATIC_LIB}" version)
+  endif()
 endif()
 
 target_link_libraries(TheCEO PRIVATE
