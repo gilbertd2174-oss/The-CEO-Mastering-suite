@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Chakra Petch', sans-serif;
+    --font-sans: 'IBM Plex Sans', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #24272d;
+    color: #e6edf3;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Deep dark black control boxes with crisp thin white frame */
+.rack-chassis {
+  background: linear-gradient(180deg, #0b0c0f 0%, #050608 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.rack-chassis-fx {
+  background: linear-gradient(180deg, #090a0d 0%, #040507 100%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+/* Molded Vintage Instrument Screen Bezel */
+.rack-screen {
+  position: relative;
+  background: linear-gradient(180deg, #1b170e 0%, #0c0a07 100%);
+  border: 3px solid #1f2229;
+  outline: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 2px 10px rgba(0, 0, 0, 0.9),
+    0 3px 8px rgba(0, 0, 0, 0.65);
+}
+
+.rack-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 45%);
+  pointer-events: none;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #24272d;
+}
+::-webkit-scrollbar-thumb {
+  background: #3f4451;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #525969;
+}
