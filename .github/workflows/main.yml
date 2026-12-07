@@ -39,19 +39,32 @@ jobs:
   build-windows-vst3:
     name: Build Windows x64 VST3
     runs-on: windows-latest
-    if: hashFiles('TheCEO_VST3/CMakeLists.txt') != ''
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check for VST3 source folder
+        id: check_vst3
+        shell: pwsh
+        run: |
+          if (Test-Path "TheCEO_VST3/CMakeLists.txt") {
+            "exists=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
+            Write-Host "No TheCEO_VST3 folder found; skipping VST3 compile."
+          }
+
       - name: Configure CMake (Visual Studio 2022 x64)
+        if: steps.check_vst3.outputs.exists == 'true'
         run: cmake -S TheCEO_VST3 -B build_win -G "Visual Studio 17 2022" -A x64
 
       - name: Build VST3 and Standalone (.exe)
+        if: steps.check_vst3.outputs.exists == 'true'
         run: cmake --build build_win --config Release --parallel
 
       - name: Upload Windows VST3 & Standalone artifacts
+        if: steps.check_vst3.outputs.exists == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: TheCEO-Windows-x64-VST3
