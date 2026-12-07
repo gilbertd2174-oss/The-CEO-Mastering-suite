@@ -19,10 +19,10 @@ if errorlevel 1 (
 )
 
 echo Configuring Visual Studio x64 build...
-cmake -B build_win -G "Visual Studio 17 2022" -A x64
+cmake -B build_win -A x64
 if errorlevel 1 (
-  echo Trying default CMake generator...
-  cmake -B build_win -DCMAKE_BUILD_TYPE=Release
+  echo Trying Visual Studio 17 2022 generator...
+  cmake -B build_win -G "Visual Studio 17 2022" -A x64
   if errorlevel 1 (
     echo [ERROR] CMake configuration failed. Make sure Visual Studio 2022 C++ Desktop tools are installed.
     pause
