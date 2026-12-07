@@ -1,5 +1,4 @@
 name: Build The CEO (Web & Windows VST3)
-
 on:
   push:
     branches: [main]
